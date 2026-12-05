@@ -73,13 +73,84 @@ max-width:800px;margin:auto;display:flex;flex-direction:column;gap:20px
 }
 .message{
 padding:15px 17px;border-radius:14px;max-width:90%;
-line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap
+line-height:1.7;overflow-wrap:anywhere
 }
-.user{align-self:flex-end;background:#29213f}
+.user{
+align-self:flex-end;background:#29213f;
+white-space:pre-wrap
+}
 .assistant{
 align-self:flex-start;background:var(--panel);
-border:1px solid var(--border)
+border:1px solid var(--border);
+white-space:normal
 }
+
+/* MARKDOWN FORMATTING */
+.markdown h1,.markdown h2,.markdown h3,
+.markdown h4,.markdown h5,.markdown h6{
+color:#ddd6fe;
+line-height:1.35;
+margin:20px 0 10px;
+font-weight:700
+}
+.markdown h1{font-size:25px}
+.markdown h2{font-size:22px}
+.markdown h3{font-size:19px}
+.markdown h4{font-size:17px}
+.markdown h5,.markdown h6{font-size:15px}
+.markdown h1:first-child,.markdown h2:first-child,
+.markdown h3:first-child{margin-top:0}
+.markdown p{margin:0 0 13px}
+.markdown p:last-child{margin-bottom:0}
+.markdown strong{color:#ddd6fe;font-weight:700}
+.markdown em{color:#e9ddff}
+.markdown ul,.markdown ol{
+padding-left:25px;margin:10px 0 16px
+}
+.markdown li{margin:5px 0;padding-left:3px}
+.markdown blockquote{
+border-left:3px solid var(--accent);
+margin:14px 0;padding:8px 13px;
+background:#191525;color:#d2c9e8;
+border-radius:0 8px 8px 0
+}
+.markdown hr{
+border:0;border-top:1px solid var(--border);
+margin:20px 0
+}
+.markdown code{
+background:#252238;color:#e9d5ff;
+padding:2px 6px;border-radius:5px;
+font-family:monospace;font-size:.9em
+}
+.markdown pre{
+background:#080810;border:1px solid var(--border);
+padding:14px;border-radius:10px;overflow-x:auto;
+margin:13px 0;white-space:pre
+}
+.markdown pre code{
+background:transparent;padding:0;color:#ddd6fe;
+font-size:13px;line-height:1.6
+}
+.markdown a{color:#c4b5fd;text-decoration:underline}
+.markdown a:hover{color:white}
+.table-wrap{
+width:100%;overflow-x:auto;margin:14px 0;
+border:1px solid var(--border);border-radius:9px
+}
+.markdown table{
+width:100%;border-collapse:collapse;
+min-width:420px;font-size:13px
+}
+.markdown th,.markdown td{
+padding:10px 12px;text-align:left;
+border-bottom:1px solid var(--border)
+}
+.markdown th{
+background:#211a38;color:#ddd6fe
+}
+.markdown tr:last-child td{border-bottom:0}
+.markdown img{max-width:100%;height:auto}
 .sources{
 margin-top:13px;padding-top:10px;border-top:1px solid var(--border);
 font-size:13px
@@ -120,6 +191,9 @@ transform:translateX(-100%);transition:transform .25s
 .topbar{padding:0 12px}
 .install{padding:8px}
 .message{max-width:95%}
+.markdown h1{font-size:22px}
+.markdown h2{font-size:20px}
+.markdown h3{font-size:18px}
 }
 </style>
 </head>
@@ -192,7 +266,7 @@ transform:translateX(-100%);transition:transform .25s
 <script>
 "use strict";
 
-/* CLOUDFLARE WORKER */
+/* YOUR RENDER BACKEND */
 const WORKER_URL =
 "https://shadow-born-ai-backend.onrender.com/api/chat";
 
@@ -217,10 +291,249 @@ function scrollToBottom(){
 chatArea.scrollTop=chatArea.scrollHeight;
 }
 
+/* ESCAPE HTML TO KEEP AI OUTPUT SAFE */
+function escapeHTML(text){
+return String(text).replace(/[&<>"']/g,char=>({
+"&":"&amp;",
+"<":"&lt;",
+">":"&gt;",
+'"':"&quot;",
+"'":"&#39;"
+})[char]);
+}
+
+/* FORMAT INLINE MARKDOWN */
+function formatInline(text){
+let value=escapeHTML(text);
+
+/* Inline code */
+value=value.replace(/`([^`]+)`/g,
+"<code>$1</code>");
+
+/* Links */
+value=value.replace(
+/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+);
+
+/* Bold and italic */
+value=value.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");
+value=value.replace(/__(.+?)__/g,"<strong>$1</strong>");
+value=value.replace(/\*(.+?)\*/g,"<em>$1</em>");
+value=value.replace(/_(.+?)_/g,"<em>$1</em>");
+value=value.replace(/~~(.+?)~~/g,"<del>$1</del>");
+
+return value;
+}
+
+/* CHECK WHETHER A LINE IS A TABLE ROW */
+function isTableRow(line){
+return /^\s*\|.*\|\s*$/.test(line);
+}
+
+/* MARKDOWN TABLE */
+function renderTable(rows){
+if(rows.length<2)return "";
+
+const parseRow=row=>
+row.trim().replace(/^\||\|$/g,"")
+.split("|").map(cell=>cell.trim());
+
+const headers=parseRow(rows[0]);
+let bodyRows=rows.slice(1);
+
+if(bodyRows.length&&
+bodyRows[0].split("|").every(cell=>/^\s*:?-{3,}:?\s*$/.test(cell))){
+bodyRows=bodyRows.slice(1);
+}
+
+let html='<div class="table-wrap"><table><thead><tr>';
+
+headers.forEach(cell=>{
+html+="<th>"+formatInline(cell)+"</th>";
+});
+
+html+="</tr></thead><tbody>";
+
+bodyRows.forEach(row=>{
+const cells=parseRow(row);
+html+="<tr>";
+
+headers.forEach((_,index)=>{
+html+="<td>"+formatInline(cells[index]||"")+"</td>";
+});
+
+html+="</tr>";
+});
+
+html+="</tbody></table></div>";
+return html;
+}
+
+/* FULL MARKDOWN RENDERER */
+function renderMarkdown(markdown){
+const lines=String(markdown).replace(/\r\n/g,"\n").split("\n");
+let html="";
+let paragraph=[];
+let listType=null;
+let listItems=[];
+let codeLines=[];
+let inCode=false;
+let quoteLines=[];
+let i=0;
+
+function flushParagraph(){
+if(paragraph.length){
+html+="<p>"+paragraph.map(formatInline).join("<br>")+"</p>";
+paragraph=[];
+}
+}
+
+function flushList(){
+if(!listItems.length)return;
+html+=listType==="ol"?"<ol>":"<ul>";
+listItems.forEach(item=>{
+html+="<li>"+formatInline(item)+"</li>";
+});
+html+=listType==="ol"?"</ol>":"</ul>";
+listItems=[];
+listType=null;
+}
+
+function flushQuote(){
+if(quoteLines.length){
+html+="<blockquote>"+quoteLines.map(formatInline).join("<br>")+"</blockquote>";
+quoteLines=[];
+}
+}
+
+while(i<lines.length){
+const line=lines[i];
+const trimmed=line.trim();
+
+if(/^```/.test(trimmed)){
+flushParagraph();
+flushList();
+flushQuote();
+
+if(inCode){
+html+='<pre><code>'+escapeHTML(codeLines.join("\n"))+'</code></pre>';
+codeLines=[];
+inCode=false;
+}else{
+inCode=true;
+}
+i++;
+continue;
+}
+
+if(inCode){
+codeLines.push(line);
+i++;
+continue;
+}
+
+if(!trimmed){
+flushParagraph();
+flushList();
+flushQuote();
+i++;
+continue;
+}
+
+/* TABLES */
+if(isTableRow(line)&&i+1<lines.length&&
+/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){
+flushParagraph();
+flushList();
+flushQuote();
+
+const rows=[];
+while(i<lines.length&&isTableRow(lines[i])){
+rows.push(lines[i]);
+i++;
+}
+html+=renderTable(rows);
+continue;
+}
+
+/* HEADINGS */
+const heading=trimmed.match(/^(#{1,6})\s+(.+)$/);
+if(heading){
+flushParagraph();
+flushList();
+flushQuote();
+const level=heading[1].length;
+html+=`<h${level}>${formatInline(heading[2])}</h${level}>`;
+i++;
+continue;
+}
+
+/* HORIZONTAL RULE */
+if(/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)){
+flushParagraph();
+flushList();
+flushQuote();
+html+="<hr>";
+i++;
+continue;
+}
+
+/* BLOCKQUOTES */
+if(/^>\s?/.test(trimmed)){
+flushParagraph();
+flushList();
+quoteLines.push(trimmed.replace(/^>\s?/,""));
+i++;
+continue;
+}else{
+flushQuote();
+}
+
+/* UNORDERED AND ORDERED LISTS */
+const unordered=trimmed.match(/^[-*+]\s+(.+)$/);
+const ordered=trimmed.match(/^\d+[.)]\s+(.+)$/);
+
+if(unordered||ordered){
+flushParagraph();
+const nextType=unordered?"ul":"ol";
+if(listType&&listType!==nextType)flushList();
+listType=nextType;
+listItems.push((unordered||ordered)[1]);
+i++;
+continue;
+}
+
+flushList();
+paragraph.push(line);
+i++;
+}
+
+if(inCode){
+html+='<pre><code>'+escapeHTML(codeLines.join("\n"))+'</code></pre>';
+}
+
+flushParagraph();
+flushList();
+flushQuote();
+
+return html;
+}
+
+/* DISPLAY CHAT MESSAGE */
 function addMessage(role,content){
 const bubble=document.createElement("div");
 bubble.className="message "+role;
+
+if(role==="assistant"){
+const markdown=document.createElement("div");
+markdown.className="markdown";
+markdown.innerHTML=renderMarkdown(content);
+bubble.appendChild(markdown);
+}else{
 bubble.textContent=content;
+}
+
 messagesElement.appendChild(bubble);
 scrollToBottom();
 return bubble;
@@ -268,10 +581,6 @@ try{
 controller=new AbortController();
 timeout=setTimeout(()=>controller.abort(),60000);
 
-/*
-The Worker receives the conversation.
-The API key stays in Cloudflare.
-*/
 const response=await fetch(WORKER_URL,{
 method:"POST",
 headers:{
@@ -284,20 +593,22 @@ message:text
 signal:controller.signal
 });
 
-const data=await response.json();
+let data;
+try{
+data=await response.json();
+}catch{
+throw new Error("The backend returned an unreadable response.");
+}
 
 if(!response.ok){
 throw new Error(
 data?.error?.message ||
 data?.error ||
 data?.message ||
-`Worker request failed (${response.status})`
+`Backend request failed (${response.status})`
 );
 }
 
-/*
-Accept common response formats.
-*/
 const reply=
 typeof data==="string" ? data :
 data.reply ||
@@ -308,7 +619,7 @@ data.choices?.[0]?.message?.content;
 
 if(typeof reply!=="string"||!reply.trim()){
 throw new Error(
-data?.error || "The Worker returned an empty response. Check its response format."
+data?.error || "The backend returned an empty response."
 );
 }
 
@@ -321,6 +632,7 @@ content:reply
 
 addMessage("assistant",reply);
 
+/* SOURCES */
 if(Array.isArray(data.sources)&&data.sources.length){
 const lastBubble=messagesElement.lastElementChild;
 const sourceBox=document.createElement("div");
@@ -342,7 +654,9 @@ const link=document.createElement("a");
 link.href=parsed.href;
 link.target="_blank";
 link.rel="noopener noreferrer";
-link.textContent=source.title||parsed.hostname;
+link.textContent=
+(typeof source==="object"&&source.title)||
+parsed.hostname;
 sourceBox.appendChild(link);
 }catch(error){}
 });
@@ -361,7 +675,7 @@ let errorMessage=error.message||"Unknown connection error.";
 if(error.name==="AbortError"){
 errorMessage="The request timed out. Please try again.";
 }else if(error instanceof TypeError){
-errorMessage="Network or CORS error. Check your internet connection and Worker CORS settings.";
+errorMessage="Network or CORS error. Check your internet connection and backend settings.";
 }
 
 addMessage("assistant","AI connection error: "+errorMessage);
