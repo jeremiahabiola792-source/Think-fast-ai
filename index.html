@@ -89,18 +89,26 @@ white-space:normal
 .thinking-bubble {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 12px 16px;
+  justify-content: center;
+  padding: 12px 18px;
   background: #15151F;
-  border: 1px solid #30303D;
+  border: 1px solid rgba(167,139,250,0.35);
   border-radius: 18px;
   width: fit-content;
+  box-shadow:
+    0 0 8px rgba(255,255,255,0.12),
+    0 0 16px rgba(167,139,250,0.30),
+    0 0 25px rgba(167,139,250,0.15);
 }
 
 .thinking-dots {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  filter:
+    drop-shadow(0 0 4px #FFFFFF)
+    drop-shadow(0 0 9px rgba(167,139,250,0.9))
+    drop-shadow(0 0 15px rgba(167,139,250,0.55));
 }
 
 .thinking-dots span {
@@ -108,7 +116,6 @@ white-space:normal
   height: 7px;
   background: #FFFFFF;
   border-radius: 50%;
-  box-shadow: 0 0 5px rgba(167, 139, 250, 0.25);
   animation: thinkingPulse 1.2s infinite ease-in-out;
 }
 
@@ -122,16 +129,16 @@ white-space:normal
 
 @keyframes thinkingPulse {
   0%, 60%, 100% {
-    opacity: 0.35;
+    opacity: 0.45;
     transform: translateY(0);
   }
 
   30% {
     opacity: 1;
     transform: translateY(-4px);
-    box-shadow: 0 0 8px rgba(167, 139, 250, 0.4);
   }
 }
+
 
 /* MARKDOWN FORMATTING */
 .markdown h1,.markdown h2,.markdown h3,
